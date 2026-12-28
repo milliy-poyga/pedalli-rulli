@@ -1315,7 +1315,7 @@ function loadCar(k,nm=CN[k]){
  const body=[],w=[[],[],[],[]],cl=[[],[],[],[]];
  for(const p of M.parts){const o=mk(p);if(p.g=='b')body.push(o);else(p.g[0]=='w'?w:cl)[+p.g[1]].push(o)}
  M.mats.forEach(m=>{m.P=[m.m,m.r,m.coat?1:0,m.mode];m.F=[m.tex>=0?1:0,m.nrm>=0?1:0,m.mr>=0?1:0,m.emt>=0?1:0];m.X=[m.tail,m.glass,m.tm,0]});
- const cen=M.cen;return{body,w,cl,mats:M.mats,tx,cen,ax:wheelAxes(M,B),rr:M.rad.reduce((a,b)=>a+b)/4,rb:Math.abs(cen[2][2]),bb:M.bbox,rh:Math.abs(cen[2][0]),k,dot:CDOT[k],eye:EYES[k],eyeSrc:(k>=0?[M,B]:null)}}
+ const cen=M.cen;return{mir:mirGeo(M,B),body,w,cl,mats:M.mats,tx,cen,ax:wheelAxes(M,B),rr:M.rad.reduce((a,b)=>a+b)/4,rb:Math.abs(cen[2][2]),bb:M.bbox,rh:Math.abs(cen[2][0]),k,dot:CDOT[k],eye:EYES[k],eyeSrc:(k>=0?[M,B]:null)}}
 function ensureCar(k){if(CM[k])return Promise.resolve(CM[k]);return CLOAD[k]||(CLOAD[k]=(async()=>{if(!window.__BIN[CN[k]])window.__BIN[CN[k]]=await window.__getCar(CN[k]);return CM[k]=loadCar(k)})().catch(e=>{delete CLOAD[k];throw e}))}
 function catCars(){return CATS[window.__CAT].cars.map(n=>CN.indexOf(n))}
 function rivalPool(m){const C=CATS[window.__CAT];return(C.sub?C.sub.find(a=>a.includes(CN[m]))||C.cars:C.cars).map(n=>CN.indexOf(n)).filter(k=>k!=m)}
@@ -1893,8 +1893,62 @@ function render_(){
   if(!BGR)fxDraw(vp,eye);
  };
  if(XRV){for(const v of XRV.v){gl.viewport(v.vpt[0],v.vpt[1],v.vpt[2],v.vpt[3]);const ff=f.map((_,k)=>v.f[k]+v.rt[k]*v.p8/v.p0+v.up[k]*v.p9/v.p5);DRAW(v.eye,ff,v.rt,v.up,1/v.p5,v.p5/v.p0,0,v.vp,v.vpt[3]);hudDraw(v.vp,XRV.rig)}}
- else{DRAW(eye,f,rt,up,t,asp,sft,vp,h);if(!BGR){ONL.tags(vp,innerWidth,innerHeight);try{mirrorDraw(lm,w,h)}catch(e){console.warn('kozgu',e)}miniMap();gauge()}}
+ else{DRAW(eye,f,rt,up,t,asp,sft,vp,h);if(!BGR){ONL.tags(vp,innerWidth,innerHeight);if(camMode==2&&!SHOW&&!window.__REP&&V===me&&!WK.on){try{glassMirrors(lm,vp,w,h)}catch(e){console.warn('oyna',e)}}try{mirrorDraw(lm,w,h)}catch(e){console.warn('kozgu',e)}miniMap();gauge()}}
 }
+/* yon ko'zgular: model ichidan haydovchiga qaragan oyna yuzasi ajratib olinadi */
+function mirGeo(M,B){
+ const D=new DataView(B.buffer,B.byteOffset,B.byteLength),S=[[],[]];
+ for(const p of M.parts){if(p.g!='b'||!/mirr|specc/i.test(M.mats[p.m].name))continue;
+  for(let i=0;i<p.in_;i+=3){const P=[],n=[0,0,0];
+   for(let j=0;j<3;j++){const o=p.vo+D.getUint32(p.io+(i+j)*4,true)*28;P.push([0,4,8].map(q=>D.getFloat32(o+q,true)));for(let k=0;k<3;k++)n[k]+=D.getInt16(o+12+k*2,true)}
+   const l=Math.hypot(...n)||1;for(let k=0;k<3;k++)n[k]/=l;if(n[2]>-.7)continue;
+   const c=[0,1,2].map(k=>(P[0][k]+P[1][k]+P[2][k])/3),area=Math.hypot(...cross(sub(P[1],P[0]),sub(P[2],P[0])))/2;
+   if(Math.abs(c[0])>.2)S[c[0]>0?0:1].push({P,n,c,area})}}
+ return S.map(T=>{const H={};let best=null;
+  for(const t of T){const d=dot(t.c,t.n),key=[...t.n.map(v=>Math.round(v*5)),Math.round(d*25)].join(),h=H[key]||(H[key]={a:0,n:t.n,d});h.a+=t.area;if(!best||h.a>best.a)best=h}
+  if(!best||best.a<.002)return null;
+  const G=T.filter(t=>dot(t.n,best.n)>.9&&Math.abs(dot(t.c,best.n)-best.d)<.05),V=G.flatMap(t=>t.P);
+  const lo=[0,1,2].map(k=>V.reduce((a,v)=>Math.min(a,v[k]),1e9)),hi=[0,1,2].map(k=>V.reduce((a,v)=>Math.max(a,v[k]),-1e9));
+  return{V,lo,hi,c:lo.map((v,k)=>(v+hi[k])/2)}})}
+let MG=null;
+function mirInit(){
+ const p=gl.createProgram();
+ for(const[type,src]of[[gl.VERTEX_SHADER,'#version 300 es\nlayout(location=0)in vec3 a;layout(location=1)in vec2 b;uniform mat4 vp,m;out vec2 v;void main(){v=b;gl_Position=vp*m*vec4(a,1.);}'],
+  [gl.FRAGMENT_SHADER,'#version 300 es\nprecision mediump float;in vec2 v;uniform sampler2D t;out vec4 o;void main(){o=vec4(texture(t,v).rgb*.9,1.);}']]){
+  const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);gl.attachShader(p,sh)}
+ gl.linkProgram(p);
+ const side=()=>{const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,384,192,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  const fb=gl.createFramebuffer(),rb=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,384,192);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
+  gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);return{tex,fb,ready:false,geo:null}};
+ return{p,vp:gl.getUniformLocation(p,'vp'),m:gl.getUniformLocation(p,'m'),t:gl.getUniformLocation(p,'t'),s:[side(),side()],n:0}}
+function glassMirrors(lm,vp,w,h){
+ const G=me.m.mir;if(!G)return;if(!MG)MG=mirInit();
+ const BM=bodyM(me),TP=q=>[0,1,2].map(k=>BM[k]*q[0]+BM[4+k]*q[1]+BM[8+k]*q[2]+BM[12+k]);
+ MG.n^=1; /* har kadrda bitta ko'zgu yangilanadi: tezlik uchun */
+ G.forEach((g,i)=>{if(!g)return;const o=MG.s[i];
+  if(o.geo!==g){o.geo=g;o.ready=false;o.vao=o.vao||gl.createVertexArray();o.buf=o.buf||gl.createBuffer();
+   const A=new Float32Array(g.V.flatMap(v=>[...v,(v[0]-g.lo[0])/(g.hi[0]-g.lo[0]||1),(v[1]-g.lo[1])/(g.hi[1]-g.lo[1]||1)]));
+   gl.bindVertexArray(o.vao);gl.bindBuffer(gl.ARRAY_BUFFER,o.buf);gl.bufferData(gl.ARRAY_BUFFER,A,gl.STATIC_DRAW);
+   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);gl.bindVertexArray(null);o.count=g.V.length}
+  if(o.ready&&MG.n!==i)return;
+  const eye=TP(g.c),tg=TP([g.c[0]+(i?-2:2),g.c[1]-.7,g.c[2]-20]),f=norm(sub(tg,eye)),rt=norm(cross(f,[0,1,0])),up=cross(rt,f);
+  const fov=.34,asp=Math.max(1,Math.min(3.5,(g.hi[0]-g.lo[0])/(g.hi[1]-g.lo[1]||1))),t=Math.tan(fov/2),mvp=mul(persp(fov,asp,.3,600),look(eye,tg));
+  gl.bindFramebuffer(gl.FRAMEBUFFER,o.fb);gl.viewport(0,0,384,192);gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(skyp.p);gl.uniform3fv(skyp.u('f'),f);gl.uniform3fv(skyp.u('r'),rt.map(v=>v*t*asp));gl.uniform3fv(skyp.u('u'),up.map(v=>v*t));
+  gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
+  gl.useProgram(main.p);gl.uniform3fv(main.u('eye'),eye);draw(main,mvp,lm,1);drawCars(mvp,lm,eye);o.ready=true});
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+ gl.useProgram(MG.p);gl.uniformMatrix4fv(MG.vp,false,vp);gl.uniformMatrix4fv(MG.m,false,BM);gl.uniform1i(MG.t,6);
+ const cull=gl.isEnabled(gl.CULL_FACE),df=gl.getParameter(gl.DEPTH_FUNC);gl.disable(gl.CULL_FACE);gl.depthFunc(gl.LEQUAL);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-4);
+ gl.activeTexture(gl.TEXTURE6);
+ G.forEach((g,i)=>{const o=MG.s[i];if(!g||!o.ready)return;gl.bindTexture(gl.TEXTURE_2D,o.tex);gl.bindVertexArray(o.vao);gl.drawArrays(gl.TRIANGLES,0,o.count)});
+ gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindVertexArray(null);
+ gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(df);if(cull)gl.enable(gl.CULL_FACE)}
 /* orqa ko'zgu: mashina ortidagi manzara alohida chizilib, chap-o'ng aks ettiriladi */
 let MIR=false; /* tepadagi ko'zgu olib tashlangan */
 const mirBtn=document.createElement('button');mirBtn.className='t';mirBtn.textContent='🪞';mirBtn.title='Orqa ko\'zgu (V)';
@@ -6111,33 +6165,16 @@ C.onclick=()=>open(last());
 <div id="rulw" style="display:none;position:fixed;left:8px;bottom:52px;z-index:99999;background:#fff;color:#000;padding:12px;border-radius:10px;text-align:center"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>(()=>{const b=document.getElementById('rulb'),w=document.getElementById('rulw');if(matchMedia('(pointer:coarse)').matches){b.remove();return}
-let ch,pc,sb;
-/* gaz va tormoz: rul ekrani va alohida pedal telefonlaridan kattasi olinadi */
-const W={g:0,b:0},P={g:{v:0,t:0},b:{v:0,t:0}},pv=x=>Date.now()-P[x].t<700?P[x].v:0;
-const mix=()=>{const k=window.__g&&__g.keys;if(k){k.ArrowUp=Math.max(W.g,pv('g'));k.ArrowDown=Math.max(W.b,pv('b'))}};
-const off=()=>{SIM.set(1,1,0);window.__RUL=null;W.g=W.b=0;mix();const k=window.__g&&__g.keys;if(k)k[' ']=0};
-function pedals(code){const box=document.createElement('div');box.style.cssText='display:flex;gap:14px;justify-content:center;margin-top:8px;border-top:1px solid #ccc;padding-top:8px';w.append(box);
- for(const[x,name]of[['g','GAZ pedali'],['b','TORMOZ pedali']]){const q=qrcode(0,'M');q.addData(new URL('pedal.html?v=1#'+code+x,location.href).href);q.make();
-  const d=document.createElement('div');d.innerHTML=q.createImgTag(3,6)+'<div><b>'+name+'</b></div><div>kutilmoqda…</div>';box.append(d);
-  const st=d.lastChild,c=sb.channel('ped:'+code+x);let p,direct=false,used=false,ht=0;
-  const got=v=>{v=+v;if(!(v>=0&&v<=1))return;P[x]={v,t:Date.now()};used=true;mix()};
-  c.on('broadcast',{event:'v'},({payload})=>{if(!direct){st.textContent='✅ internet orqali';got(payload)}});
-  c.on('broadcast',{event:'offer'},async({payload})=>{if(p)p.close();direct=false;const n=p=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
-   n.ondatachannel=e=>{const dc=e.channel;let iv;dc.onopen=()=>{direct=true;st.textContent='✅ ulandi';iv=setInterval(()=>{if(dc.readyState=='open')dc.send('1')},1000)};
-    dc.onmessage=m=>got(m.data);dc.onclose=()=>{clearInterval(iv);if(n===p){direct=false;st.textContent='uzildi'}}};
-   await n.setRemoteDescription(payload);await n.setLocalDescription(await n.createAnswer());
-   setTimeout(()=>c.send({type:'broadcast',event:'answer',payload:n.localDescription}),900)});
-  let hi=false;c.subscribe(s=>{if(s=='SUBSCRIBED'&&!hi){hi=true;c.send({type:'broadcast',event:'hello',payload:{}})}});
-  setInterval(()=>{if(!used)return;const n=Date.now();if(n-P[x].t>=700){used=false;mix();st.textContent='signal yo\'q'}else if(!direct&&n-ht>2000){ht=n;c.send({type:'broadcast',event:'h',payload:1})}},200)}}
+let ch,pc,sb;const off=()=>{SIM.set(1,1,0);window.__RUL=null;const k=window.__g&&__g.keys;if(k){k.ArrowUp=0;k.ArrowDown=0;k[' ']=0}};
 b.onclick=()=>{b.blur();if(ch){w.style.display=w.style.display=='none'?'block':'none';return}
  let code=null;try{code=sessionStorage.getItem('qbp_rul')}catch(e){}
  code=code||String(Math.floor(1000+Math.random()*9000));try{sessionStorage.setItem('qbp_rul',code)}catch(e){}
- const u=new URL('rul.html?v=8#'+code,location.href).href,q=qrcode(0,'M');q.addData(u);q.make();
- w.innerHTML=q.createImgTag(5,8)+'<div>Kod: <b style="font-size:24px">'+code+'</b></div><div id="ruls">Telefon kutilmoqda…</div>';w.style.display='block';w.style.maxHeight='85vh';w.style.overflow='auto';
+ const u=new URL('rul.html?v=10#'+code,location.href).href,q=qrcode(0,'M');q.addData(u);q.make();
+ w.innerHTML=q.createImgTag(5,8)+'<div>Kod: <b style="font-size:24px">'+code+'</b></div><div id="ruls">Telefon kutilmoqda…</div>';w.style.display='block';
  const say=t=>document.getElementById('ruls').textContent=t;
- sb=supabase.createClient('https://szldiqalrrnaaxvakteh.supabase.co','sb_publishable_wrlLSVhQy27JHZ_DSI-3bw_nhfcRFt3');ch=sb.channel('rul:'+code);pedals(code);
+ sb=supabase.createClient('https://szldiqalrrnaaxvakteh.supabase.co','sb_publishable_wrlLSVhQy27JHZ_DSI-3bw_nhfcRFt3');ch=sb.channel('rul:'+code);
  let lp=null,lm=null,pt=0,last=0,dopen=false,ht=0;
- const info=()=>{const f=document.getElementById('fuel'),c=window.__g&&__g.me;return JSON.stringify([f&&f.style.display!='none'?f.textContent.replace('Probel','PIT tugmasi'):'',c?Math.round(Math.abs(c.v)*3.6):0,c?(c.rvm?'R':(c.gear||0)+1):'N',c&&c.rpmN||0,c&&c.fuel!=null?c.fuel:1,c&&c.dmg||0,menu()?1:0])};
+ const info=()=>{const f=document.getElementById('fuel'),c=window.__g&&__g.me;return JSON.stringify([f&&f.style.display!='none'?f.textContent.replace('Probel','PIT tugmasi'):'',c?Math.round(Math.abs(c.v)*3.6):0,c?(c.rvm?'R':(c.gear||0)+1):'N',c&&c.rpmN||0,c&&c.fuel!=null?c.fuel:1,c&&c.dmg||0,menu()?1:0,avail()])};
  let ln=null,cur=null,lq=0;
  const $i=i=>document.getElementById(i),seen=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!='hidden';
  const items=r=>[...r.querySelectorAll('button,#startBtn,[role=button]')].filter(e=>seen(e)&&!e.disabled);
@@ -6147,15 +6184,27 @@ b.onclick=()=>{b.blur();if(ch){w.style.display=w.style.display=='none'?'block':'
  const move=(l,dx,dy)=>{const mid=e=>{const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]},a=mid(cur);let best=null,bs=1e9;
   for(const e of l){const b=mid(e),f=(b[0]-a[0])*dx+(b[1]-a[1])*dy,side=Math.abs((b[0]-a[0])*dy)+Math.abs((b[1]-a[1])*dx),q=f+side*2;if(e!==cur&&f>4&&q<bs){bs=q;best=e}}
   mark(best||l[(l.indexOf(cur)+(dx+dy>0?1:l.length-1))%l.length])};
+ /* telefon gamepadi: ochiq menyuda qaysi tugma nimani bosadi */
+ const pick=(...a)=>a.map($i).find(seen)||null;
+ const target=(r,k)=>{const id=r.id;
+  if(k==12)return id=='go'?pick('startBtn'):id=='pz'?pick('pr'):null;
+  if(k==13)return id=='go'?pick('nx'):null;
+  if(k==14){if(id!='go')return null;const t=[...$i('ctabs').children].filter(seen);return t.length>1?t[(t.findIndex(e=>e.classList.contains('on'))+1)%t.length]:null}
+  if(k==15)return id=='pz'?pick('pm'):id=='end'?pick('endm'):id=='go'?pick('gback'):id=='tsel'?pick('tback'):null;
+  if(k==8)return id=='end'?pick('again'):id=='pz'?pick('pq'):null;
+  return null};
+ const backBtn=l=>l.find(e=>/^(cfn|cmx|rtx|chx|tback|gback|pr|endm)$/.test(e.id)||/orqaga|bekor|yopish|✕|×|←/i.test(e.textContent));
+ /* bitlar: 1 boshlash, 2 mashina, 4 toifa, 8 bosh menyu, 16 qayta, 32 orqaga */
+ const avail=()=>{const r=menu();if(!r)return 0;return[12,13,14,15,8].reduce((m,k,i)=>m|(target(r,k)?1<<i:0),backBtn(items(r))?32:0)};
  const cmd=k=>{if(k==7){click('tp');return}if(k==9){click('tc');return}if(k==10){click('tm');return}if(k==11){click('ta');return}
-  if(k==8){if(seen($i('end')))click('again');else if(seen($i('pz')))click('pq');return}
-  const r=menu();if(!r)return;const l=items(r);if(!l.length)return;
+  const r=menu();if(!r)return;
+  if(k==8||k>=12){const e=target(r,k);e&&e.click();return}const l=items(r);if(!l.length)return;
   if(!l.includes(cur)){mark(l.find(e=>e.id=='startBtn')||l[0]);if(k<5)return}
   if(k==1)move(l,0,-1);else if(k==2)move(l,0,1);else if(k==3)move(l,-1,0);else if(k==4)move(l,1,0);else if(k==5)cur.click();
-  else if(k==6){const b=l.find(e=>/^(cfn|cmx|rtx|chx|tback|gback|pr|endm)$/.test(e.id)||/orqaga|bekor|yopish|✕|×|←/i.test(e.textContent));b&&b.click()}};
+  else if(k==6){const b=backBtn(l);b&&b.click()}};
  setInterval(()=>{const r=(dopen||last)&&menu();if(!r){mark(null);return}const l=items(r);if(!l.includes(cur))mark(l.find(e=>e.id=='startBtn')||l[0])},300);
  const st_=document.createElement('style');st_.textContent='.rulf{outline:4px solid #ffd23f!important;outline-offset:2px;box-shadow:0 0 18px #ffd23f!important}';document.head.append(st_);
- const apply=([st,g,br,pn,mn,tc,abs,bb,nc,nk,sq])=>{if(sq!=null){if(sq<=lq&&lq-sq<200)return;lq=sq}if(nc!=null){if(ln===null||nc<ln)ln=nc;else if(nc>ln){ln=nc;cmd(nk)}}if(tc!=null)SIM.set(tc,abs,bb);if(mn!=null){if(lm===null||mn<lm)lm=mn;else if(mn>lm){if((mn-lm)%2)window.__noMap=!window.__noMap;lm=mn}}const k=window.__g&&__g.keys;window.__RUL=st;if(!k)return;W.g=g;W.b=br;mix();
+ const apply=([st,g,br,pn,mn,tc,abs,bb,nc,nk,sq])=>{if(sq!=null){if(sq<=lq&&lq-sq<200)return;lq=sq}if(nc!=null){if(ln===null||nc<ln)ln=nc;else if(nc>ln){ln=nc;cmd(nk)}}if(tc!=null)SIM.set(tc,abs,bb);if(mn!=null){if(lm===null||mn<lm)lm=mn;else if(mn>lm){if((mn-lm)%2)window.__noMap=!window.__noMap;lm=mn}}const k=window.__g&&__g.keys;window.__RUL=st;if(!k)return;k.ArrowUp=g;k.ArrowDown=br;
   if(pn!=null){if(lp===null)lp=pn;else if(pn>lp){lp=pn;k[' ']=1;clearTimeout(pt);pt=setTimeout(()=>k[' ']=0,150)}}};
  ch.on('broadcast',{event:'d'},({payload})=>{if(dopen||!Array.isArray(payload))return;
   if(!last){say('Ulandi ✅ (internet orqali)');setTimeout(()=>w.style.display='none',1200)}last=Date.now();apply(payload)});
