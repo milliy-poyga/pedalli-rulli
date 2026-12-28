@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Pedal</title>
+<style>body{margin:0;min-height:100dvh;background:#111318;color:#fff;font:16px sans-serif;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:12px;box-sizing:border-box;user-select:none;-webkit-user-select:none}
+h1{margin:0;font-size:34px;color:var(--c)}#p{font:700 72px sans-serif}#bar{width:90%;height:22px;background:#222;border-radius:11px;overflow:hidden}#f{height:100%;width:0;background:var(--c)}
+button{width:90%;max-width:420px;font:700 18px sans-serif;padding:16px;border:0;border-radius:12px;background:#343944;color:#fff}#go{background:var(--c);color:#000}</style>
+<h1 id="h"></h1><div id="p">0%</div><div id="bar"><div id="f"></div></div>
+<button id="go">Ulash</button><button id="z">1) Pedal qo'yib yuborilgan holat</button><button id="m">2) Pedal oxirigacha bosilgan holat</button>
+<div id="s">«Ulash»ni bosing</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>const $=i=>document.getElementById(i),say=t=>$('s').textContent=t;
+const code=location.hash.slice(1,5),W=location.hash.slice(5)=='b'?'b':'g',NAME=W=='g'?'GAZ':'TORMOZ';
+$('h').textContent=NAME;document.body.style.setProperty('--c',W=='g'?'#2dff62':'#ff3b30');
+let dc,pc,ch,sb,cur=null,v=0,tried=0,last=0,lt=0,relay=false,busy=false;
+let cal={};try{cal=JSON.parse(localStorage.getItem('ped'+W))||{}}catch(e){}
+/* og'irlik yo'nalishi: telefon qanday yopishtirilganining farqi yo'q */
+const grav=e=>{const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180;return[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)]};
+const ang=(a,b)=>Math.acos(Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])))*180/Math.PI;
+function calc(){if(!cur||!cal.z||!cal.m)return 0;
+ /* bo'sh va bosilgan holat orasidagi yo'lning qancha qismi o'tilgani; 5% o'lik zona */
+ const full=ang(cal.z,cal.m),x=(full+ang(cal.z,cur)-ang(cal.m,cur))/(2*full);
+ return Math.round(Math.max(0,Math.min(1,(x-.05)/.9))*50)/50}
+let shown=-1;
+function orient(e){if(e.beta==null||e.gamma==null)return;cur=grav(e);v=calc();if(v!==shown){shown=v;$('p').textContent=Math.round(v*100)+'%';$('f').style.width=v*100+'%'}}
+const open_=()=>dc&&dc.readyState=='open';
+setInterval(()=>{if(!cur)return;const n=performance.now();
+ if(open_()){if(dc.bufferedAmount<500)dc.send(String(v));return}
+ if(relay&&n-lt>=100){lt=n;ch.send({type:'broadcast',event:'v',payload:v})}},30);
+async function offer(){tried=performance.now();if(pc)pc.close();const p=pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+ dc=p.createDataChannel('p',{ordered:false,maxRetransmits:0});dc.onopen=()=>say('Ulandi ✅');dc.onmessage=()=>last=performance.now();
+ await p.setLocalDescription(await p.createOffer());setTimeout(()=>{if(p===pc)ch.send({type:'broadcast',event:'offer',payload:p.localDescription}).then(()=>relay=true)},900)}
+$('go').onclick=async()=>{const R=window.DeviceOrientationEvent;if(R&&R.requestPermission&&await R.requestPermission()!='granted')return say('Sensorga ruxsat berilmadi');
+ addEventListener('deviceorientation',orient);try{await navigator.wakeLock.request('screen')}catch(e){}
+ $('go').hidden=true;say('Ulanmoqda…');sb=sb||supabase.createClient('https://szldiqalrrnaaxvakteh.supabase.co','sb_publishable_wrlLSVhQy27JHZ_DSI-3bw_nhfcRFt3');
+ ch=sb.channel('ped:'+code+W);
+ ch.on('broadcast',{event:'hello'},()=>{if(performance.now()-tried>1500)offer()});
+ ch.on('broadcast',{event:'answer'},({payload})=>{if(pc&&pc.signalingState=='have-local-offer')pc.setRemoteDescription(payload)});
+ ch.on('broadcast',{event:'h'},()=>{last=performance.now();if(!open_())say('Ulandi ✅ (internet orqali)')});
+ let sub=false;ch.subscribe(s=>{if(s=='SUBSCRIBED'&&!sub){sub=true;offer()}})};
+/* kompyuter sahifasi qayta yuklansa o'zi qayta ulanadi */
+setInterval(()=>{const n=performance.now();if(last&&n-last>6000&&n-tried>8000){say('Qayta ulanmoqda…');offer()}},1000);
+function set(k,btn){if(busy)return;if(!cur)return say('Avval «Ulash»ni bosing');busy=true;let n=4;const old=btn.textContent;
+ const t=setInterval(()=>{if(--n){btn.textContent='Pedalni shu holatda ushlang… '+n;return}
+  clearInterval(t);btn.textContent=old;busy=false;
+  if(k=='m'&&(!cal.z||ang(cal.z,cur)<6))return say('Pedal deyarli qimirlamadi. Avval 1-tugma, keyin bosib turib 2-tugma');
+  cal[k]=cur;if(k=='z')delete cal.m;try{localStorage.setItem('ped'+W,JSON.stringify(cal))}catch(e){}
+  say(k=='z'?'Saqlandi. Endi 2-tugma':'Tayyor ✅');navigator.vibrate&&navigator.vibrate(200)},1000);btn.textContent='Pedalni shu holatda ushlang… 4'}
+$('z').onclick=()=>set('z',$('z'));$('m').onclick=()=>set('m',$('m'));
+</script>
