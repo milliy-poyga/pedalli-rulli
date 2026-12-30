@@ -143,8 +143,12 @@ const clip=n=>anims.find(a=>a.name===n),LV=new Float32Array(16);LV[15]=1;
 /* [bo'ylama m, ko'ndalang m, ish animatsiyasi]: mashina markaziga nisbatan */
 const WHEEL=[];for(const a of[1.7,-1.7])for(const s of[1,-1])WHEEL.push([a,s*1.6,'Pit-stop']);
 const tyres=[[2.5,1.9,'Shina'],[2.5,-1.9,'Shina'],[-2.5,1.9,'Shina'],[-2.5,-1.9,'Shina']],jacks=[[3.5,0,'Pit-stop'],[-3.5,0,'Pit-stop']];
-const SET={f1:[...WHEEL,...tyres,...jacks,[3.6,2.4,'Bayroq'],[0,2.3,'Turish']],
- wec:[...WHEEL,[3.5,0,'Pit-stop'],[0,1.8,'Pit-stop']],gt3:[...WHEEL,[3.5,0,'Pit-stop'],[0,1.8,'Pit-stop']],mj:[WHEEL[0],WHEEL[3],[0,1.8,'Pit-stop'],[3.3,1.6,'Turish']]};
+const JACK=[[3.3,0,'Pit-stop'],[-3.3,0,'Pit-stop']],TY=WHEEL.flatMap(([a,s])=>[[a+.55,s,'OLD'],[a-.55,s,'NEW']]);
+const SET={f1:[...WHEEL,...TY,...JACK,[3.6,2.4,'Bayroq'],[0,2.3,'Turish']],
+ wec:[...WHEEL,...TY,...JACK],gt3:[...WHEEL,...TY,...JACK],mj:[WHEEL[0],WHEEL[3],TY[0],TY[1],TY[6],TY[7],JACK[0]]};
+/* [o'rindiq yoki joy, devordan masofa, holat, kasb] */
+const WALL=[...['Poyga muhandisi','Strateg','Telemetriya / IT','Aerodinamik','Elektronika / dastur','Radio / aloqa'].map((r,k)=>[(k-2.5)*.3417,.92,'SIT',r]),[-1.45,1.7,'Planshet','Menejer'],[1.45,1.7,'Aloqa','Strateg']];
+let since=0;
 let go=0,last=performance.now();
 return function(s){
  const now=performance.now(),dtm=Math.min(.05,(now-last)/1000);last=now;
@@ -156,24 +160,34 @@ return function(s){
  gl.uniformMatrix4fv(U.VP,false,s.vp);gl.uniformMatrix4fv(U.LVP,false,LV);gl.uniform3f(U.eye,s.cam.x,b[1]+3,s.cam.z);
  gl.uniform3fv(U.J,JU);gl.uniform4fv(U.M,M);gl.uniform3fv(U.region,region);
  const bones=new Float32Array(NB*16),world=[];
- list.forEach(([a,l,work],k)=>{
-  const mech=ROLES[0],r=work==='Bayroq'?ROLES.find(x=>x.anim==='Bayroq'):mech;
+ if(!s.stop)since=0;else since+=dtm;
+ [...list,...WALL].forEach(([a,l,work,who],k)=>{
+  const mech=ROLES[0],r=who?ROLES.find(x=>x.name===who):work==='Bayroq'?ROLES.find(x=>x.anim==='Bayroq'):mech,sit=work==='SIT';
+  let x,y,z,fx,fz,name,time=T+k*.13;
+  if(who){const w=s.wb+l,p=s.at(s.m+a*(sit?1:2.2/s.len),w),q=s.at(s.m+a*(sit?1:2.2/s.len),w-1);x=p[0];y=p[1]+(sit?.17:0);z=p[2];fx=q[0]-x;fz=q[2]-z;name=sit?'Planshet':work}else{
   /* kutish joyi: garaj oldida qator */
   const home=s.at(s.m+(k-(list.length-1)/2)*.9/s.len,s.o+3.4);
-  const car=s.at(s.m+(s.stop?s.d:0)/s.len+a/s.len,(s.stop?s.lat:s.o)+l),mid=s.at(s.m+(s.stop?s.d:0)/s.len,s.stop?s.lat:s.o);
-  const e=go*go*(3-2*go),x=home[0]+(car[0]-home[0])*e,y=home[1]+(car[1]-home[1])*e,z=home[2]+(car[2]-home[2])*e;
+  /* shinachi: eski shinani olib ketadi, yangisini olib keladi */
+  const P_=s.pa,u_=P_?Math.min(1,P_.t/P_.D):0,ramp=(a,b)=>Math.max(0,Math.min(1,(u_-a)/(b-a)));
+  let off=l;if(work==='OLD')off=l*(.8+.85*ramp(.2,.5));if(work==='NEW')off=l*(1.65-.85*ramp(.45,.75));
+  const mo=(s.stop?s.d:0),lat=s.stop?s.lat:s.o,car=s.at(s.m+(mo+a)/s.len,lat+off),mid=s.at(s.m+(mo+(l?a:0))/s.len,lat);
+  const e=go*go*(3-2*go);x=home[0]+(car[0]-home[0])*e;y=home[1]+(car[1]-home[1])*e;z=home[2]+(car[2]-home[2])*e;
   const moving=go>.02&&go<.98;
-  const name=moving?'Yugurish':go>=.98?(s.stop||work!=='Pit-stop'?work:'Turish'):'Turish';
-  let fx,fz;if(moving){const q=want?1:-1;fx=(car[0]-home[0])*q;fz=(car[2]-home[2])*q}else if(go>=.98){fx=mid[0]-x;fz=mid[2]-z}else{fx=b[0]-home[0]+(s.at(s.m,s.o)[0]-s.at(s.m,s.o+3.4)[0]);fz=s.at(s.m,s.o)[2]-s.at(s.m,s.o+3.4)[2]}
+  const tyre=work==='OLD'?u_>.2&&u_<.95:work==='NEW'?u_<.75:false;
+  name=moving?'Yugurish':work==='OLD'||work==='NEW'?(tyre?'Shina':'Turish'):go>=.98?(P_||work!=='Pit-stop'?work:'Turish'):'Turish';
+  /* cho'kkalash -> gayka pistoleti -> turish */
+  if(name==='Pit-stop')time=u_<.15?u_/.15*1.4:u_>.85?2.4+(u_-.85)/.15*.9:1.7+.12*Math.sin(P_.t*28+k);
+  if(moving){const q=want?1:-1;fx=(car[0]-home[0])*q;fz=(car[2]-home[2])*q}else if(go>=.98){fx=mid[0]-x;fz=mid[2]-z}else{fx=b[0]-home[0]+(s.at(s.m,s.o)[0]-s.at(s.m,s.o+3.4)[0]);fz=s.at(s.m,s.o)[2]-s.at(s.m,s.o+3.4)[2]}
+  }
   const yaw=Math.atan2(fx,fz),c=Math.cos(yaw),n=Math.sin(yaw),W=new Float32Array([c,0,-n,0,0,1,0,0,n,0,c,0,x,y,z,1]);
-  const A=clip(name),Q=pose(A,T+k*.13);
-  for(let i=0;i<NB;i++){const t=Q.tr[i]||N[i].translation;let q=Q.r[i];const h=Math.hypot(...q);q=q.map(v=>v/h);const m=trs(t,q);world[i]=parent[i]===undefined?m:mul(world[parent[i]],m);bones.set(mul(W,mul(world[i],ibm.subarray(i*16,i*16+16))),i*16)}
+  const A=clip(name),Q=pose(A,time);
+  for(let i=0;i<NB;i++){const t=Q.tr[i]||N[i].translation;let q=Q.r[i];const h=Math.hypot(...q);q=q.map(v=>v/h);if(sit){const nm=N[i].name;if(/^thigh[LR]$/.test(nm))q=[-.7071,0,0,.7071];else if(/^shin[LR]$/.test(nm))q=[.7071,0,0,.7071];else if(/^foot[LR]$/.test(nm))q=[0,0,0,1]}const m=trs(t,q);world[i]=parent[i]===undefined?m:mul(world[parent[i]],m);bones.set(mul(W,mul(world[i],ibm.subarray(i*16,i*16+16))),i*16)}
   gl.uniformMatrix4fv(U.bones,false,bones);
   const top=r===mech?col:r.top,bot=r===mech?col:r.bot,u=(k,v)=>gl.uniform3fv(U[k],Array.isArray(v)?v:hex(v));
   u('cTop',top);u('cBot',bot);u('cAcc',r===mech?'#f4f4f4':r.acc);u('cAcc2',r.acc2);u('cCollar',r.collar||r.acc);u('cBelt',r.belt);u('cShirt',r.shirt);u('cTie',r.tie);u('cShoe',r.shoe);u('cHelm',r===mech?col:r.helm);u('cApron',r.apron);u('cVest',r.vest);
   gl.uniform4f(U.f1,r.st,r.ls,r.knee,r.id);gl.uniform4f(U.f2,r.blazer,r.tieOn,r.vestOn,r.apronOn);gl.uniform1f(U.bareH,r.bare);
   for(const m of meshes){const g=m.group;
-   if(g!=='body'&&((g==='tyre'?name!=='Shina':!r.items.includes(g))||(g==='tool'&&name!=='Pit-stop')))continue;
+   if(g!=='body'&&((g==='tyre'?name!=='Shina'&&!(go>.02&&go<.98&&work==='NEW'):!r.items.includes(g))||(g==='tool'&&name!=='Pit-stop')))continue;
    gl.uniform1i(U.part,m.part);gl.uniform1f(U.metal,m.metal);gl.uniform1f(U.rough,m.rough);gl.uniform1f(U.kind,m.part===3?0:KIND[m.mat]||0);gl.uniform1f(U.alpha,1);
    gl.bindVertexArray(m.v);gl.drawElements(gl.TRIANGLES,m.n,m.t,0)}
  });
