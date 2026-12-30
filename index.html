@@ -1727,9 +1727,12 @@ function dparts(parts,M,Bm,pass,gp,tint,far){const um=PR.u('m');
   if(pass){if((mt.glass?1:0)!==gp||(far&&mt.int))continue}else if(mt.glass||mt.int)continue;
   const p=far?p0.l:p0;
   if(pass)setMat(M,mt,tint);gl.uniformMatrix4fv(um,false,Bm);gl.bindVertexArray(p.vao);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,0)}}
-function dcar(c,B,pass,gp,far){const M=c.m;if(window.__NAV)gl.uniform1f(carp.u('uBoost'),CN[M.k]=='puma'||CN[M.k]=='evo9'?0:1);if(PASS)gl.uniform4fv(PR.u('hit'),hitUni(c));dparts(M.body,M,B,pass,gp,c.tint,far);if(PASS)gl.uniform4fv(PR.u('hit'),HITU.fill(0));
+function dcar(c,B,pass,gp,far){const M=c.m,PA=window.__wheel&&c.pa?Math.min(1,c.pa.t/c.pa.D):null;if(PA!=null)B=mul(trn(0,.11*Math.max(0,Math.min(1,PA/.12,(1-PA)/.12)),0),B); /* damkrat ko'taradi */
+if(window.__NAV)gl.uniform1f(carp.u('uBoost'),CN[M.k]=='puma'||CN[M.k]=='evo9'?0:1);if(PASS)gl.uniform4fv(PR.u('hit'),hitUni(c));dparts(M.body,M,B,pass,gp,c.tint,far);if(PASS)gl.uniform4fv(PR.u('hit'),HITU.fill(0));
  for(let k=0;k<4;k++){const C=M.cen[k],S=mul(B,mul(trn(C[0],C[1]+(c.wdy?c.wdy[k]:0),C[2]),rotY(k<2?c.steer*.6:0)));
-  if(M.cl[k].length)dparts(M.cl[k],M,S,pass,gp,c.tint,far);dparts(M.w[k],M,mul(S,spinM(M.ax&&M.ax[k],c.spin)),pass,gp,c.tint,far)}}
+  if(M.cl[k].length)dparts(M.cl[k],M,S,pass,gp,c.tint,far);if(PA==null)dparts(M.w[k],M,mul(S,spinM(M.ax&&M.ax[k],c.spin)),pass,gp,c.tint,far);
+  else{const W=window.__wheel(PA); /* eski g'ildirak yechiladi, yangisi qo'yiladi */
+   for(const o of[W.old,W.neu])if(o)dparts(M.w[k],M,mul(B,mul(trn(C[0]+Math.sign(C[0])*o[0],C[1],C[2]+o[1]),spinM(M.ax&&M.ax[k],c.spin))),pass,gp,c.tint,far)}}}
 function carSetup(vp,lm,eye){PR=carp;PASS=1;gl.useProgram(carp.p);const u=carp.u;gl.uniformMatrix4fv(u('vp'),false,vp);gl.uniformMatrix4fv(u('lm'),false,lm);gl.uniform3fv(u('eye'),eye);gl.uniform1i(u('sm'),0);gl.uniform1i(u('tB'),2);gl.uniform1i(u('tN'),3);gl.uniform1i(u('tR'),4);gl.uniform1i(u('tE'),5);gl.uniform1f(u('al'),1);gl.uniform1f(u('gh'),0);gl.uniform1f(u('rv'),0);if(window.__NAV)gl.uniform1f(u('uEve'),QZ.eve||0)}
 function drawCars(vp,lm,eye){carSetup(vp,lm,eye);const L=[];
  for(const c of cars){if((SHOW&&c!==me)||c.hidden)continue;const d=Math.hypot(c.x-eye[0],c.z-eye[2]);if(d>240)continue;L.push([c,bodyM(c),c!==FCV&&Math.hypot(c.x-FCV.x,c.z-FCV.z)>LODD])}
@@ -1740,7 +1743,7 @@ function drawCars(vp,lm,eye){carSetup(vp,lm,eye);const L=[];
 function drawGhost(gc,vp,lm,eye){carSetup(vp,lm,eye);gl.uniform1f(carp.u('al'),.38);gl.uniform1f(carp.u('gh'),1);gl.uniform1f(carp.u('brk'),0);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);dcar(gc,bodyM(gc),1,0,false);gl.disable(gl.BLEND);gl.uniform1f(carp.u('al'),1);gl.uniform1f(carp.u('gh'),0)}
 function draw(pr,vp,lm,pass){PR=pr;PASS=pass;gl.useProgram(pr.p);gl.uniform1f(pr.u('tm'),clock);gl.uniformMatrix4fv(pr.u('vp'),false,vp);gl.uniformMatrix4fv(pr.u('lm'),false,lm);
  putC(world,ID,vp);
- try{if(!window.__NAV&&!LAPFIX){if(!BOXM){BOXM=[];MARKM=[]}if(!BOXM[myT]){BOXM[myT]=buildBox(myT);MARKM[myT]=buildMark(myT)}putC(MARKM[myT],ID,vp);if(BOXON)putC(BOXM[myT],ID,vp);if(pass&&window.__crew){const m=boxI(myT);window.__crew(gl,{vp,at,m,o:WB+8,len:SEGL,cam:FCV,wb:WB,pa:me.pa,cat:window.__CAT,on:BOXON,d:((me.i+me.f-m+N*1.5)%N-N/2)*SEGL,lat:me.o,stop:BOXON&&Math.abs(((me.i+me.f-m+N*1.5)%N-N/2)*SEGL)<3.2&&Math.abs(me.o-(WB+8))<2.6&&Math.abs(me.v)<1,col:['#9e0f0a','#0d1738','#05534d','#d96b05','#125720','#4d0f61'][myT%6]});gl.useProgram(pr.p)}}}catch(e){console.error('boks: '+e.message)}
+ try{if(!window.__NAV&&!LAPFIX){if(!BOXM){BOXM=[];MARKM=[]}if(!BOXM[myT]){BOXM[myT]=buildBox(myT);MARKM[myT]=buildMark(myT)}putC(MARKM[myT],ID,vp);if(BOXON)putC(BOXM[myT],ID,vp);if(pass&&window.__crew){const m=boxI(myT);window.__crew(gl,{vp,at,m,o:WB+8,len:SEGL,cam:FCV,wb:WB,pa:me.pa,pose:(()=>{const p=at(m,WB+8),q=T[Math.round(m)%N];return[p[0],p[2],Math.atan2(q.tx,q.tz)]})(),cen:me.m.cen,cat:window.__CAT,on:BOXON,d:((me.i+me.f-m+N*1.5)%N-N/2)*SEGL,lat:me.o,stop:BOXON&&Math.abs(((me.i+me.f-m+N*1.5)%N-N/2)*SEGL)<3.2&&Math.abs(me.o-(WB+8))<2.6&&Math.abs(me.v)<1,col:['#9e0f0a','#0d1738','#05534d','#d96b05','#125720','#4d0f61'][myT%6]});gl.useProgram(pr.p)}}}catch(e){console.error('boks: '+e.message)}
  for(const q of FOREST){const d=Math.hypot(q.x-FCV.x,q.z-FCV.z);if(!pass&&d>190)continue;const near_=d<(matchMedia('(pointer:coarse)').matches?150:230);put(near_?q.hi:q.lo,ID);
   if(near_){const cull=gl.isEnabled(gl.CULL_FACE);gl.disable(gl.CULL_FACE);for(const g of q.ins){if(g.extra&&!pass)continue;gl.bindVertexArray(g.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,g.n,g.count)}if(cull)gl.enable(gl.CULL_FACE)}}
  if(pass&&mk.n&&!BGR){gl.uniformMatrix4fv(pr.u('m'),false,ID);gl.bindVertexArray(mk.vao);gl.drawArrays(gl.TRIANGLES,0,mk.n*(window.__NAV?30:6))}
@@ -6258,6 +6261,6 @@ b.onclick=()=>{b.blur();if(navigator.userActivation&&navigator.userActivation.is
   setTimeout(()=>ch.send({type:'broadcast',event:'answer',payload:p.localDescription}),900)});
  let hi=false;ch.subscribe(x=>{if(x=='SUBSCRIBED'&&!hi){hi=true;ch.send({type:'broadcast',event:'hello',payload:{}})}})};
  let was=null;try{was=sessionStorage.getItem('qbp_rul')}catch(e){}if(was){b.onclick();w.style.display='none'}})();</script>
-<script>if(matchMedia('(pointer:fine)').matches&&!/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)){const s=document.createElement('script');s.src='f1-crew.js?v=5';document.head.appendChild(s)}</script>
+<script>if(matchMedia('(pointer:fine)').matches&&!/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)){const s=document.createElement('script');s.src='f1-crew.js?v=6';document.head.appendChild(s)}</script>
 </body>
 </html>
