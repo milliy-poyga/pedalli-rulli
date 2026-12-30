@@ -1740,7 +1740,7 @@ function drawCars(vp,lm,eye){carSetup(vp,lm,eye);const L=[];
 function drawGhost(gc,vp,lm,eye){carSetup(vp,lm,eye);gl.uniform1f(carp.u('al'),.38);gl.uniform1f(carp.u('gh'),1);gl.uniform1f(carp.u('brk'),0);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);dcar(gc,bodyM(gc),1,0,false);gl.disable(gl.BLEND);gl.uniform1f(carp.u('al'),1);gl.uniform1f(carp.u('gh'),0)}
 function draw(pr,vp,lm,pass){PR=pr;PASS=pass;gl.useProgram(pr.p);gl.uniform1f(pr.u('tm'),clock);gl.uniformMatrix4fv(pr.u('vp'),false,vp);gl.uniformMatrix4fv(pr.u('lm'),false,lm);
  putC(world,ID,vp);
- try{if(!window.__NAV&&!LAPFIX){if(!BOXM){BOXM=[];MARKM=[]}if(!BOXM[myT]){BOXM[myT]=buildBox(myT);MARKM[myT]=buildMark(myT)}putC(MARKM[myT],ID,vp);if(BOXON)putC(BOXM[myT],ID,vp)}}catch(e){console.error('boks: '+e.message)}
+ try{if(!window.__NAV&&!LAPFIX){if(!BOXM){BOXM=[];MARKM=[]}if(!BOXM[myT]){BOXM[myT]=buildBox(myT);MARKM[myT]=buildMark(myT)}putC(MARKM[myT],ID,vp);if(BOXON)putC(BOXM[myT],ID,vp);if(pass&&window.__crew){const m=boxI(myT);window.__crew(gl,{vp,at,m,o:WB+8,len:SEGL,cam:FCV,cat:window.__CAT,on:BOXON,d:((me.i+me.f-m+N*1.5)%N-N/2)*SEGL,lat:me.o,stop:BOXON&&Math.abs(((me.i+me.f-m+N*1.5)%N-N/2)*SEGL)<3.2&&Math.abs(me.o-(WB+8))<2.6&&Math.abs(me.v)<1,col:['#9e0f0a','#0d1738','#05534d','#d96b05','#125720','#4d0f61'][myT%6]});gl.useProgram(pr.p)}}}catch(e){console.error('boks: '+e.message)}
  for(const q of FOREST){const d=Math.hypot(q.x-FCV.x,q.z-FCV.z);if(!pass&&d>190)continue;const near_=d<(matchMedia('(pointer:coarse)').matches?150:230);put(near_?q.hi:q.lo,ID);
   if(near_){const cull=gl.isEnabled(gl.CULL_FACE);gl.disable(gl.CULL_FACE);for(const g of q.ins){if(g.extra&&!pass)continue;gl.bindVertexArray(g.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,g.n,g.count)}if(cull)gl.enable(gl.CULL_FACE)}}
  if(pass&&mk.n&&!BGR){gl.uniformMatrix4fv(pr.u('m'),false,ID);gl.bindVertexArray(mk.vao);gl.drawArrays(gl.TRIANGLES,0,mk.n*(window.__NAV?30:6))}
@@ -1770,12 +1770,10 @@ const GFXO=['auto','1080','1440','2160','4320'];
 let gfxT=0,gfxS=0,gfxN=0,gfxSkip=0,gfxOk=0;
 function gfxStore(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
 function gfxSet(v){window.__GFX=v;gfxStore('gfxRes',v);gfxStore('gfxTry');gfxT=gfxS=gfxN=0;gfxSkip=performance.now()+2500;for(const s of document.querySelectorAll('.gfxsel'))s.value=v}
-/* videokarta tortolmasa bir pog'ona pastga tushadi */
-function gfxWatch(){const n=performance.now(),d=n-gfxT;gfxT=n;if(document.hidden||d<=0||d>15000){gfxS=gfxN=0;return}
-  if(!gfxOk){gfxOk=1;setTimeout(()=>gfxStore('gfxTry'),6000)}
-  if(n<gfxSkip)return;
-  gfxS+=d;gfxN++;if(gfxS<4000||gfxN<4)return;const av=gfxS/gfxN;gfxS=gfxN=0;
-  if(av>55){const v=GFXO[Math.max(0,GFXO.indexOf(window.__GFX)-1)];gfxSet(v);toast('Videokarta qiynaldi: grafika '+(GFXP[v]?GFXP[v][0]:'Avto')+' ga tushirildi',3500)}}
+/* tanlangan sifat past FPS uchun o'zgartirilmaydi: qaror o'yinchida */
+function gfxWatch(){if(!gfxOk){gfxOk=1;setTimeout(()=>gfxStore('gfxTry'),6000)}}
+/* sahifa oddiy yopilsa yoki yangilansa, bu "qulash" hisoblanmaydi */
+addEventListener('pagehide',()=>gfxStore('gfxTry'));
 function gfxSelect(){const s=document.createElement('select');s.className='gfxsel';
   const m=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
   for(const v of GFXO){const o=document.createElement('option'),p=GFXP[v];o.value=v;o.textContent='Grafika: '+(p?p[0]:'Avto');if(p&&p[1]>m){o.disabled=true;o.textContent+=' (videokarta tortmaydi)'}s.append(o)}
@@ -1896,14 +1894,17 @@ function render_(){
  else{DRAW(eye,f,rt,up,t,asp,sft,vp,h);if(!BGR){ONL.tags(vp,innerWidth,innerHeight);if(camMode==2&&!SHOW&&!window.__REP&&V===me&&!WK.on){try{glassMirrors(lm,vp,w,h)}catch(e){console.warn('oyna',e)}}try{mirrorDraw(lm,w,h)}catch(e){console.warn('kozgu',e)}miniMap();gauge()}}
 }
 /* yon ko'zgular: model ichidan haydovchiga qaragan oyna yuzasi ajratib olinadi */
+/* nomsiz ko'zgular: [material (-1: istalgani), |x| dan, |x| gacha, y dan, y gacha] */
+const MBOX={amgone:[4,.86,1.12,.8,.98],bmw:[3,.82,1.07,.84,1.01],ferrari:[3,.88,1.08,.82,.98],bugatti:[0,.84,1.08,.83,1],clklm:[1,.58,.78,.79,.93],m3gtr:[0,.73,.95,.82,.96],mc12:[15,.93,1.14,.82,.96],merc:[3,.83,1.05,.88,1.05],porsche:[13,.81,1.03,.85,1.02],bt62:[0,.77,.98,.74,.88],evo9:[8,.71,.9,.9,1.1],gtmk4:[3,.9,1.17,.76,.95],polo:[3,.83,1.1,.91,1.12],puma:[-1,.9,1.01,.82,1.03],r8evo:[-1,.8,.99,.77,.91],sadair:[5,.94,1.14,.85,1.03],sc63:[2,.7,.99,.66,.8],sti06:[6,.77,1.02,.89,1.08],vantage:[0,.9,1.14,.79,.96],yaris:[2,.88,1.02,.83,1.05],c63dtm:[0,.73,.9,.63,.75]};
 function mirGeo(M,B){
+ const X=MBOX[M.name];
  const D=new DataView(B.buffer,B.byteOffset,B.byteLength),S=[[],[]];
- for(const p of M.parts){if(p.g!='b'||!/mirr|specc/i.test(M.mats[p.m].name))continue;
+ for(const p of M.parts){if(p.g!='b'||(X?X[0]>=0&&p.m!==X[0]:!/mirr|specc/i.test(M.mats[p.m].name)))continue;
   for(let i=0;i<p.in_;i+=3){const P=[],n=[0,0,0];
    for(let j=0;j<3;j++){const o=p.vo+D.getUint32(p.io+(i+j)*4,true)*28;P.push([0,4,8].map(q=>D.getFloat32(o+q,true)));for(let k=0;k<3;k++)n[k]+=D.getInt16(o+12+k*2,true)}
    const l=Math.hypot(...n)||1;for(let k=0;k<3;k++)n[k]/=l;if(n[2]>-.7)continue;
    const c=[0,1,2].map(k=>(P[0][k]+P[1][k]+P[2][k])/3),area=Math.hypot(...cross(sub(P[1],P[0]),sub(P[2],P[0])))/2;
-   if(Math.abs(c[0])>.2)S[c[0]>0?0:1].push({P,n,c,area})}}
+   const ax=Math.abs(c[0]);if(X?ax>X[1]&&ax<X[2]&&c[1]>X[3]&&c[1]<X[4]:ax>.2)S[c[0]>0?0:1].push({P,n,c,area})}}
  return S.map(T=>{const H={};let best=null;
   for(const t of T){const d=dot(t.c,t.n),key=[...t.n.map(v=>Math.round(v*5)),Math.round(d*25)].join(),h=H[key]||(H[key]={a:0,n:t.n,d});h.a+=t.area;if(!best||h.a>best.a)best=h}
   if(!best||best.a<.002)return null;
@@ -6166,15 +6167,16 @@ C.onclick=()=>open(last());
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>(()=>{const b=document.getElementById('rulb'),w=document.getElementById('rulw');if(matchMedia('(pointer:coarse)').matches){b.remove();return}
 let ch,pc,sb;const off=()=>{SIM.set(1,1,0);window.__RUL=null;const k=window.__g&&__g.keys;if(k){k.ArrowUp=0;k.ArrowDown=0;k[' ']=0}};
-b.onclick=()=>{b.blur();if(ch){w.style.display=w.style.display=='none'?'block':'none';return}
+b.onclick=()=>{b.blur();if(navigator.userActivation&&navigator.userActivation.isActive&&!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});
+ if(ch){w.style.display=w.style.display=='none'?'block':'none';return}
  let code=null;try{code=sessionStorage.getItem('qbp_rul')}catch(e){}
  code=code||String(Math.floor(1000+Math.random()*9000));try{sessionStorage.setItem('qbp_rul',code)}catch(e){}
- const u=new URL('rul.html?v=10#'+code,location.href).href,q=qrcode(0,'M');q.addData(u);q.make();
+ const u=new URL('rul.html?v=17#'+code,location.href).href,q=qrcode(0,'M');q.addData(u);q.make();
  w.innerHTML=q.createImgTag(5,8)+'<div>Kod: <b style="font-size:24px">'+code+'</b></div><div id="ruls">Telefon kutilmoqda…</div>';w.style.display='block';
  const say=t=>document.getElementById('ruls').textContent=t;
  sb=supabase.createClient('https://szldiqalrrnaaxvakteh.supabase.co','sb_publishable_wrlLSVhQy27JHZ_DSI-3bw_nhfcRFt3');ch=sb.channel('rul:'+code);
- let lp=null,lm=null,pt=0,last=0,dopen=false,ht=0;
- const info=()=>{const f=document.getElementById('fuel'),c=window.__g&&__g.me;return JSON.stringify([f&&f.style.display!='none'?f.textContent.replace('Probel','PIT tugmasi'):'',c?Math.round(Math.abs(c.v)*3.6):0,c?(c.rvm?'R':(c.gear||0)+1):'N',c&&c.rpmN||0,c&&c.fuel!=null?c.fuel:1,c&&c.dmg||0,menu()?1:0,avail()])};
+ let gone=false,lp=null,lm=null,pt=0,last=0,dopen=false,ht=0;
+ const info=()=>{const f=document.getElementById('fuel'),c=window.__g&&__g.me;return JSON.stringify([f&&f.style.display!='none'?f.textContent.replace('Probel','PIT tugmasi'):'',c?Math.round(Math.abs(c.v)*3.6):0,c?(c.rvm?'R':(c.gear||0)+1):'N',c&&c.rpmN||0,c&&c.fuel!=null?c.fuel:1,c&&c.dmg||0,menu()?1:0,avail(),extra()])};
  let ln=null,cur=null,lq=0;
  const $i=i=>document.getElementById(i),seen=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!='hidden';
  const items=r=>[...r.querySelectorAll('button,#startBtn,[role=button]')].filter(e=>seen(e)&&!e.disabled);
@@ -6196,7 +6198,33 @@ b.onclick=()=>{b.blur();if(ch){w.style.display=w.style.display=='none'?'block':'
  const backBtn=l=>l.find(e=>/^(cfn|cmx|rtx|chx|tback|gback|pr|endm)$/.test(e.id)||/orqaga|bekor|yopish|✕|×|←/i.test(e.textContent));
  /* bitlar: 1 boshlash, 2 mashina, 4 toifa, 8 bosh menyu, 16 qayta, 32 orqaga */
  const avail=()=>{const r=menu();if(!r)return 0;return[12,13,14,15,8].reduce((m,k,i)=>m|(target(r,k)?1<<i:0),backBtn(items(r))?32:0)};
- const cmd=k=>{if(k==7){click('tp');return}if(k==9){click('tc');return}if(k==10){click('tm');return}if(k==11){click('ta');return}
+ /* telefondan to'liq ekran: brauzer ruxsat bermasa, kompyuterda bir marta bosish so'raladi */
+ let fsb=null;const fsHide=()=>{fsb&&fsb.remove();fsb=null};
+ const isFull=()=>!!document.fullscreenElement||(innerWidth>=screen.width-1&&innerHeight>=screen.height-1);
+ const fs=()=>{if(isFull()){fsHide();toast('Allaqachon to\'liq ekranda (chiqish: Esc)',1800);return}if(fsb){fsHide();return}
+  const d=document.documentElement;d.requestFullscreen().catch(()=>{fsb=document.createElement('button');fsb.textContent="⛶ To'liq ekran uchun shu yerga bosing";
+  fsb.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100000;padding:24px 34px;border-radius:16px;border:2px solid #fff;background:#e8501e;color:#fff;font:700 22px system-ui,sans-serif;cursor:pointer';
+  fsb.onclick=e=>{e.stopPropagation();fsHide();d.requestFullscreen().catch(()=>{})};document.body.append(fsb);
+  addEventListener('keydown',fsKey,true)})};
+ const fsKey=e=>{removeEventListener('keydown',fsKey,true);if(!fsb||e.key=='Escape')return;fsHide();document.documentElement.requestFullscreen().catch(()=>{})};
+ /* telefondagi UZISH */
+ const bye=()=>{gone=true;const p=pc;pc=null;dopen=false;last=0;off();fsHide();mark(null);p&&p.close();say('Uzildi. Klaviatura ishlaydi');w.style.display='block';setTimeout(()=>w.style.display='none',3000)};
+ /* telefondagi GRAFIKA va KO'RINISH: 20-24 sifat, 25 soya/daraxt, 30 salon, 31-40 sozlash, 41 avto */
+ const extra=()=>{try{return[GFXO.indexOf(window.__GFX),window.__LITE?0:1,isFull()?1:fsb?2:0,camMode==2?carOff(me.m).map(v=>+v.toFixed(2)):null]}catch(e){return null}};
+ const tune=k=>{try{
+  if(k<25){const v=GFXO[k-20],p=GFXP[v];if(p&&p[1]>gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)){toast('Videokarta bu sifatni tortmaydi',2000);return}
+   gfxSet(v);if(p){gfxStore('gfxTry','1');gfxOk=0}toast('Grafika: '+(p?p[0]:'Avto'),1500);return}
+  if(k==25){gfxStore('gfxFull',window.__LITE?'1':'0');gfxStore('gfxTry');location.reload();return}
+  if(camMode!=2){camMode=2;carEyeBase(me.m);kokSync()}
+  if(SHOW){toast('Salon ko\'rinishi poyga boshlanganda ko\'rinadi',2000)}
+  if(k==30)return;
+  if(k==41){click('kok_auto');return}
+  if(k<1000)return;
+  /* telefondagi surgich: 1000*(tartib+1) + 0..200 */
+  const i=Math.floor(k/1000)-1,key=['y','z','x','f','p'][i],s=$i('ks_'+key);if(!s)return;
+  s.value=+s.min+(k%1000)/200*(s.max-s.min);s.dispatchEvent(new Event('input'))
+ }catch(e){console.warn('sozlash',e)}};
+ const cmd=k=>{if(k>=20){tune(k);return}if(k==16){fs();return}if(k==17){bye();return}if(k==7){click('tp');return}if(k==9){click('tc');return}if(k==10){click('tm');return}if(k==11){click('ta');return}
   const r=menu();if(!r)return;
   if(k==8||k>=12){const e=target(r,k);e&&e.click();return}const l=items(r);if(!l.length)return;
   if(!l.includes(cur)){mark(l.find(e=>e.id=='startBtn')||l[0]);if(k<5)return}
@@ -6204,14 +6232,14 @@ b.onclick=()=>{b.blur();if(ch){w.style.display=w.style.display=='none'?'block':'
   else if(k==6){const b=backBtn(l);b&&b.click()}};
  setInterval(()=>{const r=(dopen||last)&&menu();if(!r){mark(null);return}const l=items(r);if(!l.includes(cur))mark(l.find(e=>e.id=='startBtn')||l[0])},300);
  const st_=document.createElement('style');st_.textContent='.rulf{outline:4px solid #ffd23f!important;outline-offset:2px;box-shadow:0 0 18px #ffd23f!important}';document.head.append(st_);
- const apply=([st,g,br,pn,mn,tc,abs,bb,nc,nk,sq])=>{if(sq!=null){if(sq<=lq&&lq-sq<200)return;lq=sq}if(nc!=null){if(ln===null||nc<ln)ln=nc;else if(nc>ln){ln=nc;cmd(nk)}}if(tc!=null)SIM.set(tc,abs,bb);if(mn!=null){if(lm===null||mn<lm)lm=mn;else if(mn>lm){if((mn-lm)%2)window.__noMap=!window.__noMap;lm=mn}}const k=window.__g&&__g.keys;window.__RUL=st;if(!k)return;k.ArrowUp=g;k.ArrowDown=br;
+ const apply=([st,g,br,pn,mn,tc,abs,bb,nc,nk,sq])=>{if(sq!=null){if(sq<=lq&&lq-sq<200)return;lq=sq}if(nc!=null){if(ln===null||nc<ln)ln=nc;else if(nc>ln){ln=nc;cmd(nk);if(gone)return}}if(tc!=null)SIM.set(tc,abs,bb);if(mn!=null){if(lm===null||mn<lm)lm=mn;else if(mn>lm){if((mn-lm)%2)window.__noMap=!window.__noMap;lm=mn}}const k=window.__g&&__g.keys;window.__RUL=st;if(!k)return;k.ArrowUp=g;k.ArrowDown=br;
   if(pn!=null){if(lp===null)lp=pn;else if(pn>lp){lp=pn;k[' ']=1;clearTimeout(pt);pt=setTimeout(()=>k[' ']=0,150)}}};
- ch.on('broadcast',{event:'d'},({payload})=>{if(dopen||!Array.isArray(payload))return;
+ ch.on('broadcast',{event:'d'},({payload})=>{if(dopen||gone||!Array.isArray(payload))return;
   if(!last){say('Ulandi ✅ (internet orqali)');setTimeout(()=>w.style.display='none',1200)}last=Date.now();apply(payload)});
  setInterval(()=>{if(dopen||!last)return;const n=Date.now();if(n-last>8000){last=0;off();say('Uzildi');w.style.display='block';return}
   if(n-last>1500)off();
   if(n-ht>=250){ht=n;ch.send({type:'broadcast',event:'h',payload:info()})}},100);
- ch.on('broadcast',{event:'offer'},async({payload})=>{if(pc)pc.close();off();lp=null;lm=null;ln=null;lq=0;dopen=false;last=0;const p=pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+ ch.on('broadcast',{event:'offer'},async({payload})=>{if(pc)pc.close();off();gone=false;lp=null;lm=null;ln=null;lq=0;dopen=false;last=0;const p=pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
   p.ondatachannel=e=>{const d=e.channel;let iv=0;d.onopen=()=>{dopen=true;say('Ulandi ✅');setTimeout(()=>w.style.display='none',1200);iv=setInterval(()=>{if(d.readyState=='open')d.send(info())},100)};
    d.onmessage=m=>apply(JSON.parse(m.data));d.onclose=()=>{clearInterval(iv);if(p!==pc)return;dopen=false;off();if(!last){say('Uzildi');w.style.display='block'}}};
   p.onconnectionstatechange=()=>{if(p===pc&&p.connectionState=='failed'){dopen=false;off();if(!last){say('Aloqa uzildi, telefonni qayta ulang');w.style.display='block'}}};
@@ -6219,5 +6247,6 @@ b.onclick=()=>{b.blur();if(ch){w.style.display=w.style.display=='none'?'block':'
   setTimeout(()=>ch.send({type:'broadcast',event:'answer',payload:p.localDescription}),900)});
  let hi=false;ch.subscribe(x=>{if(x=='SUBSCRIBED'&&!hi){hi=true;ch.send({type:'broadcast',event:'hello',payload:{}})}})};
  let was=null;try{was=sessionStorage.getItem('qbp_rul')}catch(e){}if(was){b.onclick();w.style.display='none'}})();</script>
+<script>if(matchMedia('(pointer:fine)').matches&&!/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)){const b=document.createElement('div');b.style.cssText='position:fixed;right:8px;bottom:8px;z-index:99999;background:#000c;color:#fff;font:13px sans-serif;padding:6px 10px;border-radius:6px;pointer-events:none';document.body.appendChild(b);window.__crewMsg='fayl yuklanmoqda';setInterval(()=>b.textContent='Jamoa v3: '+window.__crewMsg,500);const s=document.createElement('script');s.src='f1-crew.js?v=3';s.onerror=()=>window.__crewMsg='f1-crew.js TOPILMADI';document.head.appendChild(s)}</script>
 </body>
 </html>
